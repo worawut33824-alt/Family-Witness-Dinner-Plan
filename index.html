@@ -856,6 +856,17 @@
     #page-gallery .gal-play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
     #page-gallery .gal-play svg{width:34px;height:34px;color:#fff;filter:drop-shadow(0 2px 5px rgba(0,0,0,.55))}
     #page-gallery .gal-empty-folder{grid-column:1/-1;padding:16px;text-align:center;color:var(--text-light);font-size:.8rem;border:1px dashed var(--border);border-radius:10px}
+    /* --- ตัวอย่างโฟลเดอร์ + กาง/พับ --- */
+    #page-gallery .gal-ghead.gal-ghead-click{cursor:pointer;user-select:none;border-radius:9px;padding:5px 7px;margin:0 -7px 9px}
+    #page-gallery .gal-ghead.gal-ghead-click:hover{background:var(--accent)}
+    #page-gallery .gal-chev{margin-left:auto;flex:none;width:19px;height:19px;color:var(--text-light);transition:transform .2s}
+    #page-gallery .gal-chev.up{transform:rotate(180deg)}
+    #page-gallery .gal-expand-btn{margin-top:11px;width:100%;border:1px solid var(--border);background:#fff;border-radius:11px;padding:10px;font:inherit;font-size:.85rem;font-weight:700;color:var(--primary-dark);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:border-color .12s,background .12s}
+    #page-gallery .gal-expand-btn:hover{border-color:var(--primary);background:var(--accent)}
+    #page-gallery .gal-expand-btn svg{width:16px;height:16px;flex:none}
+    #page-gallery .gal-expand-btn.gal-collapse-btn{color:var(--text-light);font-weight:600}
+    #page-gallery .gal-ctrls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+    #page-gallery .gal-ctrls .gal-toggle{margin-bottom:0}
     /* --- โหมดจัดการ/ลบรูป --- */
     #page-gallery .gal-managebar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;background:#fff7f6;border:1px solid #f3cbc5;border-radius:11px;padding:9px 13px;margin-bottom:16px;font-size:.84rem;color:#9a3b32}
     #page-gallery .gal-mb-spacer{margin-left:auto}
@@ -1726,6 +1737,8 @@ function showPage(id) {
 
 // ─── GUEST PHOTO GALLERY (คลังรูปจากแขก) ─────────────────────────────────────
 let galleryData = null, galleryMode = 'folder', galleryLoaded = false;
+let galExpanded = new Set();      // โฟลเดอร์ที่ถูกกาง (ดูทั้งหมด); ว่าง = โชว์ตัวอย่าง
+const GAL_PREVIEW_N = 5;          // จำนวนรูปตัวอย่างต่อโฟลเดอร์ก่อนกดกาง
 let galManage = false, galGroups = [], _galOnYes = null;
 const galSel = new Set();
 const _gi = (p, extra='') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:1em;height:1em;vertical-align:-.15em;${extra}">${p}</svg>`;
@@ -1769,7 +1782,18 @@ function galMsg(title, sub, retry){
     ${retry?`<button class="btn btn-outline btn-sm" onclick="renderGallery(true)">ลองใหม่</button>`:''}
   </div>`;
 }
-function setGalMode(m){ galleryMode = m; galSel.clear(); paintGallery(); }
+function setGalMode(m){ galleryMode = m; galSel.clear(); galExpanded.clear(); paintGallery(); }
+// กาง/พับ โฟลเดอร์ (โชว์ตัวอย่าง ↔ ดูทั้งหมด)
+function toggleGalGroup(idx){
+  const g = galGroups[idx]; if(!g) return;
+  if(galExpanded.has(g.key)) galExpanded.delete(g.key); else galExpanded.add(g.key);
+  paintGallery();
+}
+function galExpandAll(on){
+  galExpanded.clear();
+  if(on){ for(const g of galGroups){ if(g.items.length>GAL_PREVIEW_N) galExpanded.add(g.key); } }
+  paintGallery();
+}
 function galOwnerKey(it){ return it.owner || it.ownerEmail || 'ไม่ระบุผู้อัปโหลด'; }
 
 // ─── โหมดจัดการ/ลบรูป ───
@@ -1882,9 +1906,16 @@ function paintGallery(){
   }
   if(p.truncated) html += `<div style="font-size:.78rem;color:var(--text-light);margin-bottom:10px">* แสดงบางส่วน (ไฟล์เยอะมาก) — เปิดโฟลเดอร์ใน Drive เพื่อดูทั้งหมด</div>`;
 
-  html += `<div class="gal-toggle">
-    <button class="${galleryMode==='folder'?'on':''}" onclick="setGalMode('folder')">ตามโฟลเดอร์</button>
-    <button class="${galleryMode==='owner'?'on':''}" onclick="setGalMode('owner')">ตามผู้อัปโหลด</button>
+  galGroups = buildGalGroups(p, items);
+  const galBigGroups = galManage ? [] : galGroups.filter(g => g.items.length > GAL_PREVIEW_N);
+  const galAllExp = galBigGroups.length > 0 && galBigGroups.every(g => galExpanded.has(g.key));
+
+  html += `<div class="gal-ctrls">
+    <div class="gal-toggle">
+      <button class="${galleryMode==='folder'?'on':''}" onclick="setGalMode('folder')">ตามโฟลเดอร์</button>
+      <button class="${galleryMode==='owner'?'on':''}" onclick="setGalMode('owner')">ตามผู้อัปโหลด</button>
+    </div>
+    ${galBigGroups.length ? `<button class="gal-mini" onclick="galExpandAll(${galAllExp?'false':'true'})">${galAllExp?'พับทั้งหมด':'กางทั้งหมด'}</button>` : ''}
   </div>`;
 
   if(galManage){
@@ -1895,21 +1926,31 @@ function paintGallery(){
     </div>`;
   }
 
-  galGroups = buildGalGroups(p, items);
   galGroups.forEach((g, idx) => {
+    const total = g.items.length;
+    const collapsible = !galManage && total > GAL_PREVIEW_N;
+    const expanded = !collapsible || galExpanded.has(g.key);
+    const shown = expanded ? g.items : g.items.slice(0, GAL_PREVIEW_N);
+    const chev = collapsible ? `<svg class="gal-chev${expanded?' up':''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>` : '';
     html += `<div class="gal-group">
-      <div class="gal-ghead">${galIcon(g.icon)}<span>${galEsc(g.name)}</span><span class="gal-gcount">${g.items.length?g.items.length+' รายการ':'ว่าง'}</span></div>`;
-    if(galManage && (g.items.length || g.folderId)){
+      <div class="gal-ghead${collapsible?' gal-ghead-click':''}"${collapsible?` onclick="toggleGalGroup(${idx})"`:''}>${galIcon(g.icon)}<span>${galEsc(g.name)}</span><span class="gal-gcount">${total?total+' รายการ':'ว่าง'}</span>${chev}</div>`;
+    if(galManage && (total || g.folderId)){
       const delLabel = (g.type==='folder') ? 'ลบทั้งโฟลเดอร์' : (g.type==='owner' ? 'ลบทั้งกลุ่ม' : 'ลบทั้งหมด');
       html += `<div class="gal-gactions-row">
-        ${g.items.length?`<button class="gal-mini" onclick="selectGalGroup(${idx})">${galIcon('check')}เลือกกลุ่ม</button>`:''}
+        ${total?`<button class="gal-mini" onclick="selectGalGroup(${idx})">${galIcon('check')}เลือกกลุ่ม</button>`:''}
         <button class="gal-mini danger" onclick="galDeleteGroup(${idx})">${galIcon('trash')}${delLabel}</button>
       </div>`;
     }
     html += `<div class="gal-grid">`;
-    if(!g.items.length){ html += `<div class="gal-empty-folder">โฟลเดอร์ว่าง (ยังไม่มีรูป)</div>`; }
-    for(const it of g.items){ html += galTile(it); }
-    html += `</div></div>`;
+    if(!total){ html += `<div class="gal-empty-folder">โฟลเดอร์ว่าง (ยังไม่มีรูป)</div>`; }
+    for(const it of shown){ html += galTile(it); }
+    html += `</div>`;
+    if(collapsible){
+      html += expanded
+        ? `<button class="gal-expand-btn gal-collapse-btn" onclick="toggleGalGroup(${idx})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>ย่อ/พับ</button>`
+        : `<button class="gal-expand-btn" onclick="toggleGalGroup(${idx})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>กางดูทั้งหมด ${total} รูป</button>`;
+    }
+    html += `</div>`;
   });
   body.innerHTML = html;
   updateGalBar();
