@@ -1753,7 +1753,7 @@ async function renderGallery(force){
   if(galleryLoaded && !force && galleryData){ paintGallery(); return; }
   body.innerHTML = `<div style="text-align:center;padding:50px;color:var(--text-light)">${ICO.spin} กำลังโหลดรูปจาก Google Drive...</div>`;
   try{
-    const data = await fetchJSONRetry(`${url}?action=photos`, { tries:2, timeout:60000 });
+    const data = await fetchJSONRetry(`${url}?action=photos`, { tries:2, timeout:90000 });
     const p = data.photos;
     if(!p){ body.innerHTML = galMsg('ยังไม่พร้อมใช้งาน', 'Apps Script (code.gs) ยังไม่มี action "photos" — อัปเดตโค้ด แล้ว Deploy เวอร์ชันใหม่ จากนั้นกดรีเฟรช', true); return; }
     if(p.ok === false){ body.innerHTML = galMsg('โหลดรูปไม่สำเร็จ', p.error || 'โฟลเดอร์อาจเข้าไม่ถึง (ตรวจสิทธิ์/ไอดีโฟลเดอร์)', true); return; }

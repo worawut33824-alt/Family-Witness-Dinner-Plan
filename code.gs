@@ -3062,13 +3062,14 @@ function _guestFileMeta(f, path) {
   else if (mime.indexOf('video/') === 0) kind = 'video';
   else if (mime.indexOf('audio/') === 0) kind = 'audio';
   else if (mime.indexOf('pdf') >= 0) kind = 'pdf';
-  var owner = '', ownerEmail = '';
-  try { var o = f.getOwner(); if (o) { owner = o.getName() || ''; ownerEmail = o.getEmail() || ''; } } catch (e) {}
   var created = ''; try { created = f.getDateCreated().toISOString(); } catch (e) {}
-  var size = 0; try { size = f.getSize(); } catch (e) {}
+  // หมายเหตุประสิทธิภาพ: ตัด getOwner()/getSize() ออก — เรียก Drive เพิ่มต่อไฟล์
+  // ทำให้ช้ามาก (656 ไฟล์ ~112 วิ จนหน้าแกลเลอรีหมดเวลาโหลด)
+  // id/name/mime/created ได้ฟรีจาก iterator อยู่แล้ว ส่วนรูปแขกทุกไฟล์เจ้าของ
+  // เดียว (บัญชีสคริปต์) การจัดกลุ่มจริงใช้ "โฟลเดอร์" ไม่ใช่เจ้าของไฟล์
   return {
     id: id, name: f.getName(), mime: mime, kind: kind,
-    owner: owner, ownerEmail: ownerEmail, created: created, size: size,
+    owner: '', ownerEmail: '', created: created, size: 0,
     path: path.slice(),
     thumb: 'https://drive.google.com/thumbnail?id=' + id + '&sz=w400',
     view:  'https://drive.google.com/file/d/' + id + '/view'
