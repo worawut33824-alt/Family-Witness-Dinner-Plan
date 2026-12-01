@@ -867,6 +867,44 @@
     #page-gallery .gal-expand-btn.gal-collapse-btn{color:var(--text-light);font-weight:600}
     #page-gallery .gal-ctrls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
     #page-gallery .gal-ctrls .gal-toggle{margin-bottom:0}
+    #page-gallery .gal-view-tile{cursor:pointer}
+    #page-gallery .gal-view-tile:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+    /* --- Lightbox: ดูรูป/วิดีโอในหน้าเว็บ (global ไม่ scope เพราะ overlay อยู่ที่ body) --- */
+    body.gal-lb-open{overflow:hidden}
+    .gal-lb{position:fixed;inset:0;z-index:300;display:none;flex-direction:column;background:rgba(17,19,25,.95);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:galLbIn .16s ease}
+    @keyframes galLbIn{from{opacity:0}to{opacity:1}}
+    .gal-lb.open{display:flex}
+    .gal-lb-top{display:flex;align-items:center;gap:10px;padding:12px 14px;flex:none}
+    .gal-lb-count{font-size:.86rem;font-weight:700;color:rgba(255,255,255,.85);font-variant-numeric:tabular-nums}
+    .gal-lb-top .sp{margin-left:auto}
+    .gal-lb-x{width:44px;height:44px;border:none;border-radius:50%;background:rgba(255,255,255,.13);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none}
+    .gal-lb-x:hover{background:rgba(255,255,255,.24)}
+    .gal-lb-x svg{width:22px;height:22px}
+    .gal-lb-stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden;padding:0 6px}
+    .gal-lb-img{max-width:min(100%,1180px);max-height:100%;width:auto;height:auto;object-fit:contain;display:block;border-radius:10px;background:#0c0e13;box-shadow:0 12px 44px -10px rgba(0,0,0,.65)}
+    .gal-lb-frame{width:min(100%,1180px);aspect-ratio:16/10;max-height:100%;border:0;border-radius:10px;background:#0c0e13;box-shadow:0 12px 44px -10px rgba(0,0,0,.65)}
+    .gal-lb-spin{position:absolute;top:50%;left:50%;margin:-19px 0 0 -19px;width:38px;height:38px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;animation:galspin .8s linear infinite}
+    @keyframes galspin{to{transform:rotate(360deg)}}
+    .gal-lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:50px;height:50px;border:none;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:2}
+    .gal-lb-nav:hover{background:rgba(255,255,255,.27)}
+    .gal-lb-nav svg{width:27px;height:27px}
+    .gal-lb-nav.prev{left:14px}
+    .gal-lb-nav.next{right:14px}
+    .gal-lb-bottom{flex:none;padding:12px 16px 18px;color:#fff;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .gal-lb-meta{min-width:0;flex:1}
+    .gal-lb-name{font-size:.92rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .gal-lb-path{font-size:.74rem;color:rgba(255,255,255,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .gal-lb-acts{display:flex;gap:9px;flex:none}
+    .gal-lb-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.08);color:#fff;border-radius:10px;padding:9px 13px;font:inherit;font-size:.82rem;font-weight:600;text-decoration:none;cursor:pointer}
+    .gal-lb-btn:hover{background:rgba(255,255,255,.19)}
+    .gal-lb-btn svg{width:16px;height:16px;flex:none}
+    @media(max-width:560px){
+      .gal-lb-nav{width:42px;height:42px}
+      .gal-lb-nav.prev{left:6px} .gal-lb-nav.next{right:6px}
+      .gal-lb-bottom{padding-bottom:22px}
+      .gal-lb-acts{width:100%}
+      .gal-lb-btn{flex:1;justify-content:center}
+    }
     /* --- โหมดจัดการ/ลบรูป --- */
     #page-gallery .gal-managebar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;background:#fff7f6;border:1px solid #f3cbc5;border-radius:11px;padding:9px 13px;margin-bottom:16px;font-size:.84rem;color:#9a3b32}
     #page-gallery .gal-mb-spacer{margin-left:auto}
@@ -1740,6 +1778,7 @@ let galleryData = null, galleryMode = 'folder', galleryLoaded = false;
 let galExpanded = new Set();      // โฟลเดอร์ที่ถูกกาง (ดูทั้งหมด); ว่าง = โชว์ตัวอย่าง
 const GAL_PREVIEW_N = 5;          // จำนวนรูปตัวอย่างต่อโฟลเดอร์ก่อนกดกาง
 let galManage = false, galGroups = [], _galOnYes = null;
+let galFlat = [], galLbIdx = -1, _galLbReturnFocus = null;   // lightbox: รายการแบนราบ + ตำแหน่งที่กำลังดู
 const galSel = new Set();
 const _gi = (p, extra='') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:1em;height:1em;vertical-align:-.15em;${extra}">${p}</svg>`;
 const GAL_ICONS = {
@@ -1753,6 +1792,11 @@ const GAL_ICONS = {
   play:_gi('<path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/>'),
   check:_gi('<path d="M20 6 9 17l-5-5"/>'),
   trash:_gi('<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>'),
+  x:_gi('<path d="M18 6 6 18M6 6l12 12"/>'),
+  left:_gi('<path d="m15 18-6-6 6-6"/>'),
+  right:_gi('<path d="m9 18 6-6-6-6"/>'),
+  download:_gi('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>'),
+  external:_gi('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/>'),
 };
 function galIcon(n){ return GAL_ICONS[n] || ''; }
 function galChip(n, txt){ return `<span class="gal-chip">${galIcon(n)}${galEsc(txt)}</span>`; }
@@ -1907,6 +1951,8 @@ function paintGallery(){
   if(p.truncated) html += `<div style="font-size:.78rem;color:var(--text-light);margin-bottom:10px">* แสดงบางส่วน (ไฟล์เยอะมาก) — เปิดโฟลเดอร์ใน Drive เพื่อดูทั้งหมด</div>`;
 
   galGroups = buildGalGroups(p, items);
+  galFlat = [];   // รายการแบนราบตามลำดับที่แสดง เพื่อให้ popup เลื่อนก่อนหน้า/ถัดไปได้ทุกรูปในโฟลเดอร์
+  galGroups.forEach(g => { for(const it of g.items){ it._gidx = galFlat.length; galFlat.push(it); } });
   const galBigGroups = galManage ? [] : galGroups.filter(g => g.items.length > GAL_PREVIEW_N);
   const galAllExp = galBigGroups.length > 0 && galBigGroups.every(g => galExpanded.has(g.key));
 
@@ -2001,7 +2047,114 @@ function galTile(it){
     const on = galSel.has(it.id) ? ' gal-on' : '';
     return `<div class="gal-tile gal-sel-tile${on}" data-id="${galEsc(it.id)}" onclick="toggleGalItem(this)" title="${title}">${inner}${badge}<div class="gal-check">${galIcon('check')}</div><div class="gal-cap">${galEsc(it.name)}</div></div>`;
   }
-  return `<a class="gal-tile" href="${galEsc(it.view)}" target="_blank" rel="noopener" title="${title}">${inner}${badge}<div class="gal-cap">${galEsc(it.name)}</div></a>`;
+  return `<div class="gal-tile gal-view-tile" role="button" tabindex="0" onclick="openGalLightbox(${it._gidx})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openGalLightbox(${it._gidx});}" title="${title}" aria-label="${title}">${inner}${badge}<div class="gal-cap">${galEsc(it.name)}</div></div>`;
+}
+
+// ─── LIGHTBOX: ดูรูป/วิดีโอในหน้าเว็บ (ไม่เด้งไป Google Drive) ────────────────
+function ensureGalLb(){
+  if(document.getElementById('gal-lb')) return;
+  const d = document.createElement('div');
+  d.className = 'gal-lb'; d.id = 'gal-lb';
+  d.setAttribute('role','dialog'); d.setAttribute('aria-modal','true'); d.setAttribute('aria-label','ดูรูปภาพ/วิดีโอ');
+  d.onclick = closeGalLb;   // คลิกพื้นที่มืดรอบๆ = ปิด
+  d.innerHTML =
+    `<div class="gal-lb-top" onclick="event.stopPropagation()">
+       <span class="gal-lb-count" id="gal-lb-count"></span>
+       <span class="sp"></span>
+       <button class="gal-lb-x" onclick="closeGalLb()" aria-label="ปิด" title="ปิด (Esc)">${galIcon('x')}</button>
+     </div>
+     <div class="gal-lb-stage" id="gal-lb-stage"></div>
+     <div class="gal-lb-bottom" onclick="event.stopPropagation()">
+       <div class="gal-lb-meta"><div class="gal-lb-name" id="gal-lb-name"></div><div class="gal-lb-path" id="gal-lb-path"></div></div>
+       <div class="gal-lb-acts" id="gal-lb-acts"></div>
+     </div>`;
+  document.body.appendChild(d);
+}
+
+// ลำดับแหล่งรูป: CDN คมชัด → thumbnail ใหญ่ → thumbnail เล็ก(มักแคชไว้แล้ว) → (สุดท้าย) ตัวพรีวิว Drive
+function galLbImgChain(id){
+  return [
+    'https://lh3.googleusercontent.com/d/' + id + '=w1600',
+    'https://drive.google.com/thumbnail?id=' + id + '&sz=w1600',
+    'https://drive.google.com/thumbnail?id=' + id + '&sz=w400'
+  ];
+}
+function galLbSpinOff(){ const s = document.getElementById('gal-lb-spin'); if(s) s.style.display='none'; }
+function galLbFrameHTML(id){   // iframe ตัวเล่น/พรีวิวของ Drive ฝังในหน้า (เล่นวิดีโอ/โชว์รูปในป๊อปอัปเลย ไม่เด้งออก)
+  const prev = 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/preview';
+  return `<iframe class="gal-lb-frame" onclick="event.stopPropagation()" src="${galEsc(prev)}" allow="autoplay; fullscreen" allowfullscreen onload="galLbSpinOff()"></iframe>`;
+}
+function galLbMediaHTML(it){   // คืนเฉพาะตัว media (img หรือ iframe) เป็นลูกตรงของ stage — spinner จัดการแยกใน galLbRender
+  if(it.kind === 'image'){
+    const chain = galLbImgChain(it.id);
+    return `<img class="gal-lb-img" onclick="event.stopPropagation()" data-id="${galEsc(it.id)}" data-step="0" src="${galEsc(chain[0])}" alt="${galEsc(it.name)}" onload="galLbSpinOff()" onerror="galLbImgErr(this)">`;
+  }
+  return galLbFrameHTML(it.id);   // วิดีโอ/เสียง/pdf/อื่นๆ
+}
+function galLbImgErr(img){   // รูปขนาดนี้โหลดไม่ขึ้น → ลองแหล่ง/ขนาดถัดไป สุดท้ายใช้ตัวพรีวิวของ Drive
+  const id = img.dataset.id || '';
+  const chain = galLbImgChain(id);
+  let step = (parseInt(img.dataset.step || '0', 10) || 0) + 1;
+  if(step < chain.length){
+    img.dataset.step = String(step);
+    img.src = chain[step];
+    return;
+  }
+  const spin = document.getElementById('gal-lb-spin'); if(spin) spin.style.display='';   // โชว์ระหว่างโหลด iframe
+  img.outerHTML = galLbFrameHTML(id);
+}
+
+function galLbRender(){
+  const it = galFlat[galLbIdx]; if(!it) return;
+  const n = galFlat.length;
+  const nav = n > 1
+    ? `<button class="gal-lb-nav prev" onclick="event.stopPropagation();galLbGo(-1)" aria-label="ก่อนหน้า">${galIcon('left')}</button>`+
+      `<button class="gal-lb-nav next" onclick="event.stopPropagation();galLbGo(1)" aria-label="ถัดไป">${galIcon('right')}</button>`
+    : '';
+  document.getElementById('gal-lb-stage').innerHTML = nav + '<div class="gal-lb-spin" id="gal-lb-spin"></div>' + galLbMediaHTML(it);
+  document.getElementById('gal-lb-count').textContent = (galLbIdx + 1) + ' / ' + n;
+  document.getElementById('gal-lb-name').textContent = it.name || '';
+  document.getElementById('gal-lb-path').textContent = (it.path && it.path.length) ? it.path.join(' / ') : '';
+  const dl = 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(it.id);
+  document.getElementById('gal-lb-acts').innerHTML =
+    `<a class="gal-lb-btn" href="${galEsc(dl)}" target="_blank" rel="noopener">${galIcon('download')}ดาวน์โหลด</a>`+
+    `<a class="gal-lb-btn" href="${galEsc(it.view)}" target="_blank" rel="noopener">${galIcon('external')}เปิดใน Drive</a>`;
+}
+
+function openGalLightbox(idx){
+  if(!galFlat.length) return;
+  const n = galFlat.length;
+  galLbIdx = ((idx % n) + n) % n;
+  _galLbReturnFocus = document.activeElement;
+  ensureGalLb();
+  galLbRender();
+  document.getElementById('gal-lb').classList.add('open');
+  document.body.classList.add('gal-lb-open');
+  document.addEventListener('keydown', galLbKey);
+  requestAnimationFrame(()=>{ const x=document.getElementById('gal-lb-x'); if(x) x.focus(); });
+}
+
+function galLbGo(delta){
+  if(!galFlat.length || galLbIdx < 0) return;
+  const n = galFlat.length;
+  galLbIdx = (((galLbIdx + delta) % n) + n) % n;
+  galLbRender();
+}
+
+function closeGalLb(){
+  const lb = document.getElementById('gal-lb'); if(lb) lb.classList.remove('open');
+  const st = document.getElementById('gal-lb-stage'); if(st) st.innerHTML = '';   // เคลียร์ iframe = หยุดวิดีโอ
+  document.body.classList.remove('gal-lb-open');
+  document.removeEventListener('keydown', galLbKey);
+  galLbIdx = -1;
+  if(_galLbReturnFocus && _galLbReturnFocus.focus){ try{ _galLbReturnFocus.focus(); }catch(e){} }
+  _galLbReturnFocus = null;
+}
+
+function galLbKey(e){
+  if(e.key === 'Escape') closeGalLb();
+  else if(e.key === 'ArrowLeft') galLbGo(-1);
+  else if(e.key === 'ArrowRight') galLbGo(1);
 }
 
 // ─── BLESSINGS PAGE ──────────────────────────────────────────────────────────
