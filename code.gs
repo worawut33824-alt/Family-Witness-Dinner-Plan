@@ -366,16 +366,23 @@ function saveGuestUpload(name, base64Data, filename) {
       var it = root.getFoldersByName(name);
       target = it.hasNext() ? it.next() : root.createFolder(name);
     }
+    // ตรวจชนิดไฟล์จริงจาก data URL (รองรับทั้งรูปและวิดีโอ)
     var contentType = 'image/jpeg', raw = base64Data;
     if (raw.indexOf(',') >= 0) {
       var prefix = raw.split(',')[0]; raw = raw.split(',')[1];
-      if (prefix.indexOf('png')  >= 0) contentType = 'image/png';
-      if (prefix.indexOf('webp') >= 0) contentType = 'image/webp';
+      var mm = prefix.match(/data:([^;]+)/);
+      if (mm && mm[1]) contentType = mm[1].toLowerCase();
     }
+    var EXT = {
+      'image/jpeg':'jpg','image/jpg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/heic':'heic','image/heif':'heif',
+      'video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm','video/x-matroska':'mkv','video/3gpp':'3gp','video/x-msvideo':'avi','video/mpeg':'mpg'
+    };
+    var isVideo = contentType.indexOf('video/') === 0;
+    var ext = EXT[contentType] || (isVideo ? 'mp4' : 'jpg');
     var bytes = Utilities.base64Decode(raw);
     var ts = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd_HHmmss') + '_' + Math.floor(Math.random() * 1000);
-    var fname = (filename && String(filename).trim()) ? String(filename).trim().replace(/[\\\/\r\n\t]+/g, '_') : ('photo_' + ts + '.jpg');
-    if (!/\.(jpe?g|png|webp)$/i.test(fname)) fname += '.jpg';
+    var fname = (filename && String(filename).trim()) ? String(filename).trim().replace(/[\\\/\r\n\t]+/g, '_') : ((isVideo ? 'video_' : 'photo_') + ts + '.' + ext);
+    if (!/\.[a-z0-9]{2,5}$/i.test(fname)) fname += '.' + ext;   // เติมนามสกุลเฉพาะตอนไม่มี (คงนามสกุลวิดีโอเดิมไว้)
     var file = target.createFile(Utilities.newBlob(bytes, contentType, fname));
     return { ok: true, url: 'https://drive.google.com/file/d/' + file.getId() + '/view', id: file.getId() };
   } catch (e) {

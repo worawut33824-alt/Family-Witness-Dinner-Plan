@@ -52,6 +52,10 @@
   .thumb .ok{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:2}
   .thumb.done .ok{display:flex}
   .thumb .ok svg{width:30px;height:30px;stroke:#fff;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 3px rgba(0,0,0,.4))}
+  .thumb .vph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#8fa6b6,#5a7fa8)}
+  .thumb .vph svg{width:34px;height:34px;fill:#fff}
+  .thumb .vbadge{position:absolute;left:4px;bottom:4px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:1}
+  .thumb .vbadge svg{width:12px;height:12px;fill:#fff}
 
   .btn{width:100%;padding:15px;border:none;border-radius:15px;font:inherit;font-size:1.05rem;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:9px;transition:transform .1s,box-shadow .15s,opacity .15s}
   .btn:active{transform:scale(.99)}
@@ -96,10 +100,10 @@
 
     <div class="pick" id="pick">
       <span class="pic-ic"><svg viewBox="0 0 24 24"><path d="M9 5.5h6l1.6 2.5H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h3.4L9 5.5Z"/><circle cx="12" cy="13.8" r="3.3"/></svg></span>
-      <b>เลือกรูปจากเครื่อง</b>
-      <span>แตะเพื่อเลือกได้หลายรูปพร้อมกัน</span>
+      <b>เลือกรูป/วิดีโอจากเครื่อง</b>
+      <span>แตะเพื่อเลือกได้หลายไฟล์พร้อมกัน</span>
     </div>
-    <input type="file" id="file" accept="image/*" multiple hidden>
+    <input type="file" id="file" accept="image/*,video/*" multiple hidden>
 
     <div id="selected" hidden>
       <div class="count"><b id="cnt">เลือกแล้ว 0 รูป</b><button class="clear" id="clear">ล้างทั้งหมด</button></div>
@@ -108,7 +112,7 @@
 
     <button class="btn btn-go" id="go" disabled>
       <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-      <span id="goTxt">เลือกรูปก่อน</span>
+      <span id="goTxt">เลือกไฟล์ก่อน</span>
     </button>
 
     <div class="prog" id="prog"><div class="bar"><i id="barFill"></i></div><p id="progTxt"></p></div>
@@ -130,8 +134,8 @@
 <script>
 var SCRIPT_URL = new URLSearchParams(location.search).get('url') ||
   'https://script.google.com/macros/s/AKfycbyGS50jFbBmz6nU-o6zPBGZrSokuyxD1TPQMhpfzwbpmzOJSg4emYaXKHv6QB_8Q9wAbg/exec';
-var MAX_EDGE = 3000, QUALITY = 0.9, MAX_PHOTOS = 80;
-var photos = []; // { dataUrl, filename, done }
+var MAX_EDGE = 3000, QUALITY = 0.9, MAX_PHOTOS = 80, MAX_VIDEO_MB = 35;
+var photos = []; // { dataUrl, filename, done, isVideo, poster }
 
 var $ = function(id){ return document.getElementById(id); };
 function toast(m){ var t=$('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(function(){t.classList.remove('show');},2600); }
@@ -148,21 +152,33 @@ $('again').addEventListener('click', function(){
   window.scrollTo({top:0,behavior:'smooth'});
 });
 
+function isVideoFile(f){ return /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|3gp|mkv|avi|mpe?g)$/i.test(f.name); }
+
 function handleFiles(fileList){
-  var files = Array.prototype.slice.call(fileList).filter(function(f){ return /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name); });
-  if(!files.length){ toast('กรุณาเลือกไฟล์รูปภาพ'); return; }
+  var files = Array.prototype.slice.call(fileList).filter(function(f){
+    return /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name) || isVideoFile(f);
+  });
+  if(!files.length){ toast('กรุณาเลือกไฟล์รูปภาพหรือวิดีโอ'); return; }
   var room = MAX_PHOTOS - photos.length;
-  if(files.length > room){ toast('เลือกได้สูงสุด '+MAX_PHOTOS+' รูปต่อครั้ง'); files = files.slice(0, room); }
+  if(files.length > room){ toast('เลือกได้สูงสุด '+MAX_PHOTOS+' ไฟล์ต่อครั้ง'); files = files.slice(0, room); }
   var pending = files.length;
+  var step = function(){ if(--pending===0) render(); else render(); };
   files.forEach(function(f){
-    resizeImage(f).then(function(dataUrl){
-      photos.push({ dataUrl: dataUrl, filename: f.name || '', done:false });
-      if(--pending===0) render();
-      else render();
-    }).catch(function(){
-      if(--pending===0) render();
-      toast('มีบางรูปเปิดไม่ได้ (ข้ามให้)');
-    });
+    if(isVideoFile(f)){
+      if(f.size > MAX_VIDEO_MB*1024*1024){
+        toast('วิดีโอใหญ่เกิน '+MAX_VIDEO_MB+'MB — ถ่ายสั้นลง หรือฝากทีละคลิปนะคะ');
+        step(); return;
+      }
+      Promise.all([ readRaw(f), makeVideoPoster(f) ]).then(function(a){
+        photos.push({ dataUrl:a[0], filename:f.name||'', done:false, isVideo:true, poster:a[1] });
+        step();
+      }).catch(function(){ step(); toast('มีวิดีโอเปิดไม่ได้ (ข้ามให้)'); });
+    } else {
+      resizeImage(f).then(function(dataUrl){
+        photos.push({ dataUrl:dataUrl, filename:f.name||'', done:false, isVideo:false, poster:dataUrl });
+        step();
+      }).catch(function(){ step(); toast('มีบางรูปเปิดไม่ได้ (ข้ามให้)'); });
+    }
   });
 }
 
@@ -188,16 +204,54 @@ function resizeImage(file){
   });
 }
 
+// อ่านไฟล์ดิบเป็น data URL (สำหรับวิดีโอ — ส่งไฟล์จริงไปเก็บ ไม่บีบอัด)
+function readRaw(file){
+  return new Promise(function(resolve,reject){
+    var r=new FileReader();
+    r.onload=function(){ resolve(r.result); };
+    r.onerror=reject; r.readAsDataURL(file);
+  });
+}
+
+// สร้างภาพตัวอย่าง (เฟรมแรก) ของวิดีโอไว้โชว์ใน grid — ถ้าทำไม่ได้คืน null
+function makeVideoPoster(file){
+  return new Promise(function(resolve){
+    var done=false, url;
+    function finish(d){ if(done) return; done=true; try{URL.revokeObjectURL(url);}catch(e){} resolve(d||null); }
+    try{
+      url=URL.createObjectURL(file);
+      var v=document.createElement('video');
+      v.muted=true; v.playsInline=true; v.preload='metadata'; v.src=url;
+      v.onloadeddata=function(){ try{ v.currentTime=Math.min(0.1,(v.duration||2)/2); }catch(e){ finish(null); } };
+      v.onseeked=function(){
+        try{
+          var w=v.videoWidth, h=v.videoHeight; if(!w||!h){ finish(null); return; }
+          var m=Math.max(w,h), s=m>400?400/m:1; w=Math.round(w*s); h=Math.round(h*s);
+          var c=document.createElement('canvas'); c.width=w; c.height=h;
+          c.getContext('2d').drawImage(v,0,0,w,h);
+          finish(c.toDataURL('image/jpeg',0.7));
+        }catch(e){ finish(null); }
+      };
+      v.onerror=function(){ finish(null); };
+      setTimeout(function(){ finish(null); }, 4000);   // กันค้างถ้าเบราว์เซอร์ถอดเฟรมไม่ได้
+    }catch(e){ finish(null); }
+  });
+}
+
 function render(){
   var sel=$('selected'), grid=$('grid'), go=$('go'), goTxt=$('goTxt');
   if(!photos.length){
-    sel.hidden=true; go.disabled=true; goTxt.textContent='เลือกรูปก่อน'; return;
+    sel.hidden=true; go.disabled=true; goTxt.textContent='เลือกไฟล์ก่อน'; return;
   }
-  sel.hidden=false; go.disabled=false; goTxt.textContent='อัปโหลด '+photos.length+' รูป';
-  $('cnt').textContent='เลือกแล้ว '+photos.length+' รูป';
+  sel.hidden=false; go.disabled=false; goTxt.textContent='อัปโหลด '+photos.length+' ไฟล์';
+  $('cnt').textContent='เลือกแล้ว '+photos.length+' ไฟล์';
   grid.innerHTML = photos.map(function(p,i){
+    var media = p.poster
+      ? '<img src="'+p.poster+'" alt="">'
+      : '<div class="vph"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>';
+    var vbadge = p.isVideo ? '<div class="vbadge"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>' : '';
     return '<div class="thumb'+(p.done?' done':'')+'">'
-      + '<img src="'+p.dataUrl+'" alt="">'
+      + media + vbadge
       + '<div class="ok"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>'
       + (p.done?'':'<button class="rm" data-i="'+i+'"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>')
       + '</div>';
@@ -236,8 +290,8 @@ function showDone(ok, fail){
   $('main').style.display='none';
   $('done').classList.add('show');
   $('doneTxt').textContent = fail
-    ? ('อัปโหลดสำเร็จ '+ok+' รูป' + (fail?(' · ไม่สำเร็จ '+fail+' รูป ลองใหม่อีกครั้งนะคะ'):''))
-    : ('อัปโหลดรูปเรียบร้อยแล้ว '+ok+' รูป');
+    ? ('อัปโหลดสำเร็จ '+ok+' ไฟล์' + (fail?(' · ไม่สำเร็จ '+fail+' ไฟล์ ลองใหม่อีกครั้งนะคะ'):''))
+    : ('อัปโหลดเรียบร้อยแล้ว '+ok+' ไฟล์');
   window.scrollTo({top:0,behavior:'smooth'});
 }
 </script>
